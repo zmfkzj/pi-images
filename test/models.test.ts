@@ -313,8 +313,10 @@ describe("other providers' image models selected in image.models.json", () => {
     expect(String(url)).toBe("https://openrouter.ai/api/v1/chat/completions");
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer or-unit-test-key");
     expect(JSON.parse(init?.body as string).model).toBe("google/gemini-2.5-flash-image");
-    // Cost comes from the registry model's rates, not the settings entry's.
-    expect(result.usage?.cost.total).toBeCloseTo((100 * registry.cost.input + 1000 * registry.cost.output) / 1_000_000);
+    // Cost comes from the registry model's rates, not the settings entry's. Since Pi 1.7.0 an image model prices output
+    // tokens at its `imageOutput` rate, all of them when the response has no image-token split (as here).
+    expect(registry.cost.imageOutput).toBeTypeOf("number");
+    expect(result.usage?.cost.total).toBeCloseTo((100 * registry.cost.input + 1000 * registry.cost.imageOutput!) / 1_000_000);
     expect(readFileSync(join(dir, "or.png")).toString("base64")).toBe(PNG);
 
     // Missing OpenRouter auth fails through Pi's auth path, without any request.
