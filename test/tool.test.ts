@@ -1,10 +1,19 @@
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AssistantImages, ImagesContext, ImagesOptions } from "@earendil-works/pi-ai";
-import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
+import { resizeImage, type ExtensionToolContext } from "@earendil-works/pi-coding-agent";
+import { getImageDimensions } from "@earendil-works/pi-tui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGenerateImageTool, resolveImagePath, sniffImageMime } from "../src/tool.ts";
+import { toolResultImageRefs } from "../src/terminal-refs.ts";
+import { encodePng, halvesPng } from "./png-fixture.ts";
+
+vi.mock(import("@earendil-works/pi-coding-agent"), async (load) => {
+  const agent = await load();
+  return { ...agent, resizeImage: vi.fn(agent.resizeImage) };
+});
 
 // 1x1 PNG and a 3-byte JPEG header are enough for MIME sniffing and size parsing.
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
@@ -14,6 +23,7 @@ const model = { type: "image", provider: "cliproxyapi-images", id: "gpt-image-2.
 let cwd: string;
 let outputDir: string;
 beforeEach(() => {
+  vi.mocked(resizeImage).mockReset();
   cwd = mkdtempSync(join(tmpdir(), "pi-images-tool-"));
   outputDir = join(cwd, "out");
 });
@@ -52,8 +62,63 @@ describe("generate_image tool", () => {
     expect(saved.path.startsWith(outputDir)).toBe(true);
     expect(readFileSync(saved.path).toString("base64")).toBe(PNG);
     expect(result.content[1]).toEqual({ type: "image", mimeType: "image/png", data: PNG });
+    expect(resizeImage).not.toHaveBeenCalled();
     expect(result.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("(1x1)") });
     expect(result.usage?.totalTokens).toBe(3);
+  });
+
+  it("previews a byte-heavy transparent PNG as JPEG but saves and reuses the original", async () => {
+    // Noisy RGBA samples: the file fits in 512 KiB, its base64 does not. Dimensions alone would miss it.
+    const original = encodePng(384, 288, Array.from({ length: 288 }, () => randomBytes(384 * 4)));
+    const data = original.toString("base64");
+    expect(original.length).toBeLessThan(512 * 1024);
+    expect(data.length).toBeGreaterThan(512 * 1024);
+    const { run } = setup({ output: [{ type: "image", mimeType: "image/webp", data }] });
+    const result = await run({ prompt: "draw", path: "art.png", background: "transparent" });
+    const path = join(cwd, "art.png");
+    expect(result.details!.images).toEqual([{ path, mimeType: "image/png", width: 384, height: 288 }]);
+    expect(readFileSync(path).equals(original)).toBe(true);
+    expect(result.usage?.totalTokens).toBe(3);
+    const preview = result.content[1]!;
+    if (preview.type !== "image") throw new Error("Missing preview");
+    expect(preview.mimeType).toBe("image/jpeg");
+    expect(sniffImageMime(Buffer.from(preview.data, "base64"))).toBe(preview.mimeType);
+    expect(getImageDimensions(preview.data, preview.mimeType)).toEqual({ widthPx: 384, heightPx: 288 });
+    expect(preview.data.length).toBeLessThanOrEqual(512 * 1024);
+    expect(result.content[0]).toMatchObject({ text: expect.stringMatching(/inline preview: .*JPEG .*no transparency.*saved original/) });
+    expect(toolResultImageRefs("call-1", result.content)).toEqual([{ ref: "pi:call-1:0", data: preview.data }]);
+
+    const edit = setup();
+    await edit.run({ prompt: "edit", references: [path] });
+    expect(edit.generateImages.mock.calls[0]![1].input[1]).toEqual({ type: "image", mimeType: "image/png", data });
+    expect(resizeImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("shrinks a wide, low-byte PNG and keeps small siblings, provider text and image order", async () => {
+    const data = halvesPng(4096, 64).toString("base64");
+    expect(data.length).toBeLessThan(512 * 1024);
+    const small = { type: "image" as const, mimeType: "image/png", data: PNG };
+    const { run } = setup({ output: [small, { type: "text", text: "Caption" }, { ...small, data }] });
+    const result = await run({ prompt: "draw", path: "art.png" });
+    expect(result.content[1]).toEqual(small);
+    const preview = result.content[2]!;
+    if (preview.type !== "image") throw new Error("Missing preview");
+    expect(preview.data.length).toBeLessThan(data.length);
+    expect(getImageDimensions(preview.data, preview.mimeType)).toEqual({ widthPx: 1024, heightPx: 16 });
+    expect(result.content[0]).toMatchObject({ text: "Saved art.png (1x1)\nSaved art-2.png (4096x64) · inline preview: 1024x16 PNG\nCaption" });
+    expect(readFileSync(join(cwd, "art-2.png")).toString("base64")).toBe(data);
+  });
+
+  it("keeps original blocks when resizing fails or would increase the payload", async () => {
+    const data = halvesPng(1025, 2).toString("base64");
+    const image = { type: "image" as const, mimeType: "image/png", data };
+    // The third resize runs for real: the original is compressed better than Pi's resized PNG.
+    vi.mocked(resizeImage).mockRejectedValueOnce(new Error("unavailable")).mockResolvedValueOnce(null);
+    const { run } = setup({ output: [image, image, image] });
+    const result = await run({ prompt: "draw" });
+    expect(resizeImage).toHaveBeenCalledTimes(3);
+    expect(result.content.slice(1)).toEqual([image, image, image]);
+    expect(result.content[0]).toMatchObject({ text: expect.not.stringContaining("preview") });
   });
 
   it("uses image files and attached images as references", async () => {

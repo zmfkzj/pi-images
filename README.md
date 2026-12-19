@@ -18,16 +18,21 @@ The extension also registers a `generate_image` tool in the main session, so you
 can just ask: "draw a gold coin icon" or paste an image (`ctrl+v`, `cmd+v`, or drag it in)
 and ask "make this pixel art".
 
-- **Display:** the result is returned as an image block, so Pi shows it inline
-  in terminals with an image protocol (kitty, iTerm2, WezTerm, Ghostty...; see
-  `terminal.showImages` / `PI_IMAGE_PROTOCOL`). The model sees it too.
+- **Display:** the model and terminal share the tool result's inline image
+  (see `terminal.showImages` / `PI_IMAGE_PROTOCOL`). For large outputs,
+  `generate_image` makes a preview once, before the result enters session
+  history, targeting 1024×1024 pixels and 512 KiB of base64 **per image**.
+  Small images pass through unchanged. If resizing fails or would not shrink
+  the payload, the original is returned instead. JPEG previews are lossy
+  and cannot show transparency; check the saved file for alpha and fine detail.
 - **Input:** `references` takes image file paths (absolute, `~/`, `@path` or
   relative to the working directory; pasted clipboard images arrive as such
   paths), `"attached"` for every image attached to the latest user message with
   images (e.g. `pi @photo.png "..."`), or `"attached:N"` for its N-th image.
   PNG, JPEG, WebP and GIF, up to 20 MiB each.
-- **Output:** saved to `path` (relative to the working directory; the extension
-  follows the produced format) or to `<tmpdir>/pi-images/` by default.
+- **Output:** the unmodified original is saved to `path` (relative to the working
+  directory; the extension follows the produced format) or `<tmpdir>/pi-images/`
+  by default. Use that path in `references` to edit the full-quality image.
 - Options: `background`, `size`, `quality`, and `model` (`provider/model`;
   default `defaultModel` from `image.models.json`, `cliproxyapi/gpt-image-2.5`).
   `cliproxyapi/<model>` selects a model configured for CLIProxyAPI. Any other
@@ -164,7 +169,8 @@ rendering is unchanged.
   file is written. Native Kitty output is unchanged either way.
 - **Opening a picture (web side):** herdr-web-ui opens a click on any drawn
   picture (tool result or pasted) in its image viewer: enlarge, download and
-  pi's image comments.
+  pi's image comments. For `generate_image`, this is the image in the tool
+  result (possibly a preview), not a read of the saved file.
 
 The only hook that sees every native image is pi-tui's `Image` component, which
 Pi and its extensions share; the extension wraps `Image.prototype.render` once

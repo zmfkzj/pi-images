@@ -5,12 +5,15 @@ import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path
 import type { ImageContent, ImagesContext, Usage } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import {
-  truncateToVisualLines, withFileMutationQueue, type ExtensionContext, type Theme, type ToolDefinition,
+  resizeImage, truncateToVisualLines, withFileMutationQueue, type ExtensionContext, type ResizedImage, type Theme, type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+import { getImageDimensions } from "@earendil-works/pi-tui";
 
 export const TOOL_NAME = "generate_image";
 /** Reference images larger than this are rejected before upload. */
 export const MAX_REFERENCE_BYTES = 20 * 1024 * 1024;
+// Pi's maxBytes applies to the base64 payload in the tool result, not the file on disk.
+const PREVIEW_LIMITS = { maxWidth: 1024, maxHeight: 1024, maxBytes: 512 * 1024 };
 
 /** Tool parameters; the `model` description names the configured default model. */
 function createParameters(defaultModel: string) {
@@ -131,6 +134,20 @@ function displayPath(cwd: string, path: string): string {
   return rel && !rel.startsWith("..") && !isAbsolute(rel) ? rel : path;
 }
 
+/** Keep the original block unless Pi can make a smaller preview of an oversized image. */
+async function inlinePreview(bytes: Uint8Array, data: string, mimeType: string): Promise<ResizedImage | undefined> {
+  if (data.length <= PREVIEW_LIMITS.maxBytes) {
+    const size = getImageDimensions(data, mimeType);
+    if (!size || (size.widthPx <= PREVIEW_LIMITS.maxWidth && size.heightPx <= PREVIEW_LIMITS.maxHeight)) return;
+  }
+  try {
+    const preview = await resizeImage(bytes, mimeType, PREVIEW_LIMITS);
+    if (preview?.wasResized && preview.data && preview.data.length < data.length) return preview;
+  } catch {
+    // A failed preview must not turn a successful, potentially billable generation into an error.
+  }
+}
+
 /** Wraps styled text to the render width, capped to a few visual lines. */
 function lines(text: string, maxLines = 6) {
   return {
@@ -151,8 +168,8 @@ export function createGenerateImageTool(options: GenerateImageToolOptions): Tool
   return {
     name: TOOL_NAME,
     label: "Generate image",
-    description: "Generate an image from a text prompt, or edit/restyle reference images. The result is saved to a file, "
-      + "shown in the terminal, and returned to you as an image. Reference images can be file paths (including images "
+    description: "Generate an image from a text prompt, or edit/restyle reference images. Saves the original file and "
+      + "returns an inline preview (target: 1024x1024, 512 KiB base64). Reference images can be file paths (including images "
       + "the user pasted, which appear as file paths in their message) or images attached to the latest user message.",
     promptSnippet: "Generate or edit raster images (shown inline in the terminal)",
     promptGuidelines: [
@@ -188,6 +205,8 @@ export function createGenerateImageTool(options: GenerateImageToolOptions): Tool
       const stamp = `${new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "")}-${randomUUID().slice(0, 8)}`;
       const outputDir = options.outputDir ?? join(tmpdir(), "pi-images");
       const saved: SavedImage[] = [];
+      const inline: ImageContent[] = [];
+      const summary: string[] = [];
       for (const [index, image] of outputs.entries()) {
         const bytes = Buffer.from(image.data, "base64");
         const mimeType = sniffImageMime(bytes) ?? image.mimeType;
@@ -196,15 +215,23 @@ export function createGenerateImageTool(options: GenerateImageToolOptions): Tool
           await mkdir(dirname(target), { recursive: true });
           await writeFile(target, bytes);
         });
-        saved.push({ path: target, mimeType, ...pngSize(bytes) });
+        const original = { path: target, mimeType, ...pngSize(bytes) };
+        saved.push(original);
+        const preview = await inlinePreview(bytes, image.data, mimeType);
+        inline.push(preview ? { type: "image", data: preview.data, mimeType: preview.mimeType } : { ...image, mimeType });
+        let line = `Saved ${displayPath(ctx.cwd, target)}`;
+        if (original.width) line += ` (${original.width}x${original.height})`;
+        if (preview) {
+          const format = preview.mimeType === "image/jpeg" ? "JPEG (no transparency; check the saved original)" : "PNG";
+          line += ` · inline preview: ${preview.width}x${preview.height} ${format}`;
+        }
+        summary.push(line);
       }
       const texts = response.output.filter((block) => block.type === "text").map((block) => block.text.trim()).filter(Boolean);
-      const summary = saved.map((image) => `Saved ${displayPath(ctx.cwd, image.path)}`
-        + (image.width ? ` (${image.width}x${image.height})` : "")).join("\n");
       return {
         content: [
-          { type: "text", text: [summary, ...texts].join("\n") },
-          ...outputs.map((image, i) => ({ ...image, mimeType: saved[i]!.mimeType })),
+          { type: "text", text: [...summary, ...texts].join("\n") },
+          ...inline,
         ],
         details: { model: modelName, images: saved, references, elapsedMs: Date.now() - started },
         ...(usage ? { usage } : {}),
