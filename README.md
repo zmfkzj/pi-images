@@ -1,6 +1,6 @@
 # pi-gateway-images
 
-A Pi 1.0.0 image provider for the CLIProxyAPI gateway's OpenAI Images API.
+A Pi 1.12.0 image provider for the CLIProxyAPI gateway's OpenAI Images API.
 Node 22+ supplies fetch, FormData and Blob; there are no runtime dependencies.
 
 Models are configured and selected as **`cliproxyapi/gpt-image-2.5`**
