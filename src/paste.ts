@@ -7,7 +7,7 @@ import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-c
 import { Container, getCapabilities, Image, isKeyRelease, matchesKey, Text, type Component } from "@earendil-works/pi-tui";
 import { CellImage, cellPreviewsEnabled } from "./cell-preview.ts";
 import { fileLinkUri, linkToFile } from "./file-links.ts";
-import { MAX_REFERENCE_BYTES, sniffImageMime } from "./tool.ts";
+import { imageInputPath, MAX_REFERENCE_BYTES, sniffImageMime } from "./tool.ts";
 import { MARKER_SCHEME, markersActive, markFileImage } from "./terminal-refs.ts";
 
 /** Session entry type that shows the images of a submitted message in the transcript. */
@@ -75,7 +75,7 @@ export function splitPastedWords(text: string): string[] | undefined {
 }
 
 function imageFilePath(cwd: string, word: string): string | undefined {
-  let path = word.replace(/^@/, "");
+  let path = imageInputPath(cwd, word);
   if (/^file:\/\//i.test(path)) {
     try { path = fileURLToPath(path); } catch { return undefined; }
   }

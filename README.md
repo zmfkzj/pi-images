@@ -29,6 +29,8 @@ and ask "make this pixel art".
   relative to the working directory; pasted clipboard images arrive as such
   paths), `"attached"` for every image attached to the latest user message with
   images (e.g. `pi @photo.png "..."`), or `"attached:N"` for its N-th image.
+  For references and pastes, `@photo.png` means the literal file if present;
+  only a missing entry falls back to `photo.png`. Output names always keep `@`.
   PNG, JPEG, WebP and GIF, up to 20 MiB each.
 - **Output:** the unmodified original is saved to `path` (relative to the working
   directory; the extension follows the produced format) or `<tmpdir>/pi-images/`

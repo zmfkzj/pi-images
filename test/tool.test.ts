@@ -136,6 +136,17 @@ describe("generate_image tool", () => {
     ]);
   });
 
+  it("prefers literal @ references and never strips @ from an output name", async () => {
+    writeFileSync(join(cwd, "@shot.png"), Buffer.from(PNG, "base64"));
+    writeFileSync(join(cwd, "shot.png"), Buffer.from(JPEG, "base64"));
+    writeFileSync(join(cwd, "art.png"), "untouched");
+    const { run, generateImages } = setup();
+    const result = await run({ prompt: "edit", references: ["@shot.png"], path: "@art.png" });
+    expect(generateImages.mock.calls[0]![1].input[1]).toEqual({ type: "image", mimeType: "image/png", data: PNG });
+    expect(result.details!.images[0]!.path).toBe(join(cwd, "@art.png"));
+    expect(readFileSync(join(cwd, "art.png"), "utf8")).toBe("untouched");
+  });
+
   it("writes to the requested path with the extension of the produced format", async () => {
     const { run } = setup({ output: [{ type: "image", mimeType: "image/png", data: PNG }, { type: "image", mimeType: "image/jpeg", data: JPEG }] });
     const result = await run({ prompt: "two", path: "art/hero.jpg" });

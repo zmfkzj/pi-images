@@ -43,6 +43,12 @@ describe("paste parsing", () => {
     expect(pastedImagePaths(dir, "")).toBeUndefined();
   });
 
+  it("prefers a pasted literal @ name over the unprefixed file", () => {
+    const literal = join(dir, "@shot.png");
+    writeFileSync(literal, Buffer.from(PNG, "base64"));
+    expect(pastedImagePaths(dir, "@shot.png")).toEqual([literal]);
+  });
+
   it("finds pasted paths and clipboard files in the editor text", () => {
     const herdrDir = join(dir, "herdr-clipboard-images-1000");
     mkdirSync(herdrDir);

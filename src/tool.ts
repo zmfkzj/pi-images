@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { lstatSync } from "node:fs";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
@@ -69,9 +70,19 @@ function pngSize(bytes: Uint8Array): { width: number; height: number } | undefin
   return { width: view.getUint32(16), height: view.getUint32(20) };
 }
 
-/** Accepts `@path`, quoted paths and `~/` the way users paste them. */
-export function resolveImagePath(cwd: string, raw: string): string {
-  let path = raw.trim().replace(/^@/, "");
+/** Pi completes literal paths. Keep the legacy @path input shorthand only for a missing entry. */
+export function imageInputPath(cwd: string, path: string): string {
+  if (path.startsWith("@")) {
+    try { lstatSync(resolve(cwd, path)); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return path.slice(1);
+    }
+  }
+  return path;
+}
+
+export function resolveImagePath(cwd: string, raw: string, mode: "input" | "output" = "input"): string {
+  let path = mode === "input" ? imageInputPath(cwd, raw.trim()) : raw.trim();
   if (/^(["']).*\1$/.test(path)) path = path.slice(1, -1);
   if (path === "~" || path.startsWith("~/")) path = join(homedir(), path.slice(1));
   return isAbsolute(path) ? path : resolve(cwd, path);
@@ -124,7 +135,7 @@ function outputPath(requested: string | undefined, index: number, count: number,
   cwd: string, outputDir: string, stamp: string): string {
   const extension = EXTENSIONS[mimeType] ?? ".bin";
   if (!requested) return join(outputDir, `image-${stamp}${count > 1 ? `-${index + 1}` : ""}${extension}`);
-  const target = resolveImagePath(cwd, requested);
+  const target = resolveImagePath(cwd, requested, "output");
   const base = extname(target) ? target.slice(0, -extname(target).length) : target;
   return `${base}${count > 1 && index > 0 ? `-${index + 1}` : ""}${extension}`;
 }
