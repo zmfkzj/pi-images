@@ -39,7 +39,11 @@ and ask "make this pixel art".
   default `defaultModel` from `image.models.json`, `cliproxyapi/gpt-image-2.5`).
   To generate or edit with GPT Image 2.6, pass `model: "cliproxyapi/gpt-image-2.6"`.
   The bundled settings also include `cliproxyapi/gpt-image-2.6-flare` and
-  `cliproxyapi/gpt-image-2.6-sunburst`. If you have a custom `image.models.json`,
+  `cliproxyapi/gpt-image-2.6-sunburst`.
+  For Nano Banana 3, pass `model: "cliproxyapi/gemini-nano-banana-3"`;
+  for Nano Banana 2, pass `model: "cliproxyapi/gemini-3.1-flash-image"`.
+  These require a CLIProxyAPI version that supports Gemini on `/v1/images/*`.
+  If you have a custom `image.models.json`,
   add the entries you want from [Model settings](#model-settings) and run `/reload`.
   `cliproxyapi/<model>` selects a model configured for CLIProxyAPI. Any other
   name is looked up in Pi's registry as given, so `cliproxyapi-images/<model>`
@@ -228,7 +232,9 @@ the copy. This keeps package updates from overwriting your changes. Format:
       "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 } },
     { "id": "cliproxyapi/gpt-image-2.6", "name": "GPT Image 2.6" },
     { "id": "cliproxyapi/gpt-image-2.6-flare", "name": "GPT Image 2.6 Flare" },
-    { "id": "cliproxyapi/gpt-image-2.6-sunburst", "name": "GPT Image 2.6 Sunburst" }
+    { "id": "cliproxyapi/gpt-image-2.6-sunburst", "name": "GPT Image 2.6 Sunburst" },
+    { "id": "cliproxyapi/gemini-nano-banana-3", "name": "Nano Banana 3" },
+    { "id": "cliproxyapi/gemini-3.1-flash-image", "name": "Nano Banana 2 (Gemini 3.1 Flash Image)" }
   ]
 }
 ```

@@ -47,7 +47,10 @@ describe("bundled model settings file", () => {
     expect(index.modelAliases()[index.DEFAULT_MODEL]).toBe("cliproxyapi-images/gpt-image-2.5");
   });
 
-  it.each(["gpt-image-2.6", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"])("offers %s for generation and edits", async (id) => {
+  it.each([
+    "gpt-image-2.6", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst",
+    "gemini-nano-banana-3", "gemini-3.1-flash-image",
+  ])("offers %s for generation and edits", async (id) => {
     vi.stubEnv("CLIPROXYAPI_API_KEY", "unit-test-key");
     vi.stubEnv("CLIPROXYAPI_BASE_URL", "http://gateway.test:8317");
     const fetch = gatewayFetch();
