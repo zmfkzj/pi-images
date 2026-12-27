@@ -16,8 +16,9 @@ export const MAX_REFERENCE_BYTES = 20 * 1024 * 1024;
 // Pi's maxBytes applies to the base64 payload in the tool result, not the file on disk.
 const PREVIEW_LIMITS = { maxWidth: 1024, maxHeight: 1024, maxBytes: 512 * 1024 };
 
-/** Tool parameters; the `model` description names the configured default model. */
-function createParameters(defaultModel: string) {
+/** Advertise configured aliases without restricting selection to those models. */
+function createParameters({ defaultModel, modelAliases }: GenerateImageToolOptions) {
+  const alternatives = Object.keys(modelAliases ?? {}).filter(id => id !== defaultModel);
   return Type.Object({
   prompt: Type.String({ minLength: 1, description: "What to draw, or how to change the reference images." }),
   references: Type.Optional(Type.Array(Type.String({ minLength: 1 }), {
@@ -30,7 +31,8 @@ function createParameters(defaultModel: string) {
   background: Type.Optional(Type.Union([Type.Literal("transparent"), Type.Literal("opaque"), Type.Literal("auto")])),
   size: Type.Optional(Type.String({ description: "Requested size such as 1024x1024, 1536x1024, 1024x1536 or auto (the gateway may ignore it)." })),
   quality: Type.Optional(Type.Union([Type.Literal("low"), Type.Literal("medium"), Type.Literal("high"), Type.Literal("auto")])),
-  model: Type.Optional(Type.String({ description: `Image model as provider/id. Default: ${defaultModel}.` })),
+  model: Type.Optional(Type.String({ description: `Image model as provider/id. Default: ${defaultModel}.`
+    + (alternatives.length ? ` Also configured: ${alternatives.join(", ")}.` : "") })),
   });
 }
 type Parameters = ReturnType<typeof createParameters>;
@@ -187,7 +189,7 @@ export function createGenerateImageTool(options: GenerateImageToolOptions): Tool
       "When the user asks to draw, create or edit a picture, use generate_image; pass the images they provided in references.",
       "Generation can take a few minutes. Reuse the saved path from a previous result as a reference to iterate on it.",
     ],
-    parameters: createParameters(options.defaultModel),
+    parameters: createParameters(options),
     executionMode: "parallel",
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const started = Date.now();

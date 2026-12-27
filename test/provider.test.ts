@@ -44,9 +44,9 @@ describe("provider registration and credentials", () => {
     expect(registerTool.mock.calls[0][0].name).toBe("generate_image");
     const config = createProviderConfig({ agentDir, env });
     expect(config.name).toBe("CLIProxyAPI Images");
-    expect(config.models).toEqual([{ type: "image", id: MODEL_ID, name: "GPT Image 2.5", api: IMAGE_API,
+    expect(config.models).toContainEqual({ type: "image", id: MODEL_ID, name: "GPT Image 2.5", api: IMAGE_API,
       baseUrl: "http://gateway.test:8317/v1", input: ["text", "image"], output: ["image"],
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }]);
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } });
     expect(config.apiKey).not.toBe(env.CLIPROXYAPI_API_KEY);
   });
 

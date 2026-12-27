@@ -6,6 +6,9 @@
       "name": "GPT Image 2.5",
       "input": ["text", "image"],
       "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
-    }
+    },
+    { "id": "cliproxyapi/gpt-image-2.6", "name": "GPT Image 2.6" },
+    { "id": "cliproxyapi/gpt-image-2.6-flare", "name": "GPT Image 2.6 Flare" },
+    { "id": "cliproxyapi/gpt-image-2.6-sunburst", "name": "GPT Image 2.6 Sunburst" }
   ]
 }

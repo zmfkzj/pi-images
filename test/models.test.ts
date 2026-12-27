@@ -37,16 +37,37 @@ describe("bundled model settings file", () => {
     expect(MODELS_CONFIG_PATH).toBe(join(testDir, "..", "src", "image.models.json"));
   });
 
-  it("defaults to cliproxyapi/gpt-image-2.5, registered and sent as gpt-image-2.5", async () => {
-    expect(loadModelSettings()).toEqual({ defaultModel: "cliproxyapi/gpt-image-2.5", models: [{ id: "cliproxyapi/gpt-image-2.5",
-      provider: "cliproxyapi", modelId: "gpt-image-2.5", name: "GPT Image 2.5", input: ["text", "image"], cost: ZERO }] });
+  it("keeps GPT Image 2.5 as the default", async () => {
     const index = await import("../src/index.ts");
     expect(index.DEFAULT_MODEL).toBe("cliproxyapi/gpt-image-2.5");
     expect(index.MODEL_ID).toBe("gpt-image-2.5");
     expect(index.PROVIDER_ID).toBe("cliproxyapi-images");
     expect(index.MODEL_SETTINGS).toEqual(loadModelSettings());
     expect(index.MODEL_SETTINGS_PATH).toBe(MODELS_CONFIG_PATH);
-    expect(index.modelAliases()).toEqual({ "cliproxyapi/gpt-image-2.5": "cliproxyapi-images/gpt-image-2.5" });
+    expect(index.modelAliases()[index.DEFAULT_MODEL]).toBe("cliproxyapi-images/gpt-image-2.5");
+  });
+
+  it.each(["gpt-image-2.6", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"])("offers %s for generation and edits", async (id) => {
+    vi.stubEnv("CLIPROXYAPI_API_KEY", "unit-test-key");
+    vi.stubEnv("CLIPROXYAPI_BASE_URL", "http://gateway.test:8317");
+    const fetch = gatewayFetch();
+    vi.stubGlobal("fetch", fetch);
+    const { tool, registerProvider } = await loadExtension();
+    const model = `cliproxyapi/${id}`;
+    expect(JSON.stringify(tool.parameters)).toContain(model);
+    const runtime = await createRuntime();
+    runtime.registerProvider("cliproxyapi-images", registerProvider.mock.calls[0][1] as ProviderConfig);
+    try {
+      const ctx = toolContext(runtime);
+      await tool.execute("generate", { prompt: "coin", model, path: "coin.png" }, undefined, undefined, ctx);
+      expect(fetch.mock.calls[0][0]).toBe("http://gateway.test:8317/v1/images/generations");
+      expect(JSON.parse(fetch.mock.calls[0][1]?.body as string).model).toBe(id);
+      await tool.execute("edit", { prompt: "silver", model, references: ["coin.png"], path: "edit.png" }, undefined, undefined, ctx);
+      expect(fetch.mock.calls[1][0]).toBe("http://gateway.test:8317/v1/images/edits");
+      expect((fetch.mock.calls[1][1]?.body as FormData).get("model")).toBe(id);
+    } finally {
+      runtime.unregisterProvider("cliproxyapi-images");
+    }
   });
 });
 
@@ -166,9 +187,9 @@ function chatProvider(models: string[]): ProviderConfig {
     id, name: id, reasoning: false, input: ["text"], cost: ZERO, contextWindow: 1000, maxTokens: 100 })) } as ProviderConfig;
 }
 
-/** Write `<agentDir>/image.models.json`, reload the extension and run its default export like Pi does. */
-async function loadExtension(raw: unknown) {
-  writeFileSync(join(dir, "image.models.json"), JSON.stringify(raw));
+/** Optionally override the bundled settings, then reload and run the extension like Pi does. */
+async function loadExtension(raw?: unknown) {
+  if (raw !== undefined) writeFileSync(join(dir, "image.models.json"), JSON.stringify(raw));
   vi.stubEnv("PI_CODING_AGENT_DIR", dir);
   vi.resetModules();
   const index = await import("../src/index.ts");

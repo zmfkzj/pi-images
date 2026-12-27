@@ -37,6 +37,10 @@ and ask "make this pixel art".
   by default. Use that path in `references` to edit the full-quality image.
 - Options: `background`, `size`, `quality`, and `model` (`provider/model`;
   default `defaultModel` from `image.models.json`, `cliproxyapi/gpt-image-2.5`).
+  To generate or edit with GPT Image 2.6, pass `model: "cliproxyapi/gpt-image-2.6"`.
+  The bundled settings also include `cliproxyapi/gpt-image-2.6-flare` and
+  `cliproxyapi/gpt-image-2.6-sunburst`. If you have a custom `image.models.json`,
+  add the entries you want from [Model settings](#model-settings) and run `/reload`.
   `cliproxyapi/<model>` selects a model configured for CLIProxyAPI. Any other
   name is looked up in Pi's registry as given, so `cliproxyapi-images/<model>`
   and image models of other providers (e.g. `openrouter/<model>`) also work.
@@ -221,7 +225,10 @@ the copy. This keeps package updates from overwriting your changes. Format:
   "defaultModel": "cliproxyapi/gpt-image-2.5",
   "models": [
     { "id": "cliproxyapi/gpt-image-2.5", "name": "GPT Image 2.5", "input": ["text", "image"],
-      "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 } }
+      "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 } },
+    { "id": "cliproxyapi/gpt-image-2.6", "name": "GPT Image 2.6" },
+    { "id": "cliproxyapi/gpt-image-2.6-flare", "name": "GPT Image 2.6 Flare" },
+    { "id": "cliproxyapi/gpt-image-2.6-sunburst", "name": "GPT Image 2.6 Sunburst" }
   ]
 }
 ```
